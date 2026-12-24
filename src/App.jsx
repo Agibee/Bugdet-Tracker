@@ -727,8 +727,8 @@ export default function App() {
               <Wallet className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-lg font-extrabold leading-tight tracking-tight">BudgetKu</h1>
-              <p className="text-xs font-medium text-slate-500">Personal Budget Tracker</p>
+              <h1 className="text-lg font-extrabold leading-tight tracking-tight">Budget Agib</h1>
+              <p className="text-xs font-medium text-slate-500">Keuangan Pribadi</p>
             </div>
           </div>
 

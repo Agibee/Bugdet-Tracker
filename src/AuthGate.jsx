@@ -25,7 +25,7 @@ export function SupabaseSetup({ theme, onToggleTheme }) {
               <Wallet className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-xl font-extrabold">Hubungkan BudgetKu</h1>
+              <h1 className="text-xl font-extrabold">Hubungkan Budget Agib</h1>
               <p className="text-sm text-slate-500">Sambungkan project Supabase untuk mulai.</p>
             </div>
           </div>
@@ -80,7 +80,7 @@ export function AuthGate({ theme, onToggleTheme, authError }) {
               <Wallet className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">BudgetKu</p>
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">Budget Agib</p>
               <h1 className="text-xl font-extrabold">Selamat datang</h1>
             </div>
           </div>

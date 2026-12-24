@@ -1,0 +1,186 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background-color: #f8fafc;
+  color: #0f172a;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+input,
+select {
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 200ms ease;
+}
+
+input:focus,
+select:focus {
+  border-color: #10b981;
+  box-shadow: 0 0 0 3px rgb(16 185 129 / 14%);
+}
+
+.app-shell {
+  background-color: #f5f8f6;
+  background-image:
+    radial-gradient(ellipse at 8% 0%, rgb(16 185 129 / 8%), transparent 34rem),
+    radial-gradient(ellipse at 92% 18%, rgb(14 165 233 / 6%), transparent 30rem);
+}
+
+.theme-light main .bg-white {
+  box-shadow: 0 8px 28px rgb(15 23 42 / 4%);
+}
+
+.theme-dark {
+  color: #e2e8f0;
+  background-color: #0b1220;
+  background-image:
+    radial-gradient(ellipse at 8% 0%, rgb(16 185 129 / 10%), transparent 34rem),
+    radial-gradient(ellipse at 92% 18%, rgb(14 165 233 / 8%), transparent 30rem);
+}
+
+.theme-dark header {
+  border-color: #253247;
+  background-color: rgb(15 23 42 / 88%);
+}
+
+.theme-dark .bg-white {
+  background-color: #111c2e;
+}
+
+.theme-dark .bg-slate-50 {
+  background-color: #101a2b;
+}
+
+.theme-dark .bg-slate-100 {
+  background-color: #1c2a3e;
+}
+
+.theme-dark .text-slate-900,
+.theme-dark .text-slate-800 {
+  color: #e5edf7;
+}
+
+.theme-dark .text-slate-700,
+.theme-dark .text-slate-600 {
+  color: #c1ccda;
+}
+
+.theme-dark .text-slate-500,
+.theme-dark .text-slate-400 {
+  color: #91a0b4;
+}
+
+.theme-dark .border-slate-200,
+.theme-dark .border-slate-300 {
+  border-color: #2a3950;
+}
+
+.theme-dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #253247;
+}
+
+.theme-dark input,
+.theme-dark select {
+  color: #e5edf7;
+  background-color: #0b1423;
+  border-color: #34445b;
+}
+
+.theme-dark input::placeholder {
+  color: #8291a6;
+}
+
+.theme-dark input[type="month"]::-webkit-calendar-picker-indicator,
+.theme-dark input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(0.8);
+}
+
+.theme-dark .bg-emerald-50 {
+  background-color: rgb(16 185 129 / 12%);
+}
+
+.theme-dark .bg-rose-50 {
+  background-color: rgb(244 63 94 / 12%);
+}
+
+.theme-dark .bg-sky-50 {
+  background-color: rgb(14 165 233 / 12%);
+}
+
+.theme-dark .border-emerald-100 {
+  border-color: rgb(16 185 129 / 24%);
+}
+
+.theme-dark .text-emerald-700 {
+  color: #6ee7b7;
+}
+
+.theme-dark .text-rose-700 {
+  color: #fda4af;
+}
+
+.theme-dark .text-rose-800 {
+  color: #fecdd3;
+}
+
+.theme-dark .border-rose-200 {
+  border-color: rgb(244 63 94 / 28%);
+}
+
+.theme-dark .bg-amber-50 {
+  background-color: rgb(245 158 11 / 12%);
+}
+
+.theme-dark .border-amber-200 {
+  border-color: rgb(245 158 11 / 28%);
+}
+
+.theme-dark .text-amber-900 {
+  color: #fde68a;
+}
+
+.theme-dark .border-emerald-200 {
+  border-color: rgb(16 185 129 / 28%);
+}
+
+.theme-dark .text-emerald-800 {
+  color: #a7f3d0;
+}
+
+.theme-dark .hover\:bg-slate-50:hover,
+.theme-dark .hover\:bg-slate-100:hover {
+  background-color: #223149;
+}
+
+.theme-dark .recharts-default-tooltip {
+  color: #e5edf7;
+  background-color: #111c2e !important;
+  border-color: #34445b !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

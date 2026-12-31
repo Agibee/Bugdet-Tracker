@@ -21,7 +21,7 @@ export function SupabaseSetup({ theme, onToggleTheme }) {
       <section className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-7 shadow-xl">
         <div className="mb-6 flex items-start justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-blue-700 text-white">
               <Wallet className="h-5 w-5" />
             </div>
             <div>
@@ -76,11 +76,11 @@ export function AuthGate({ theme, onToggleTheme, authError }) {
       <section className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-7 shadow-xl">
         <div className="mb-7 flex items-start justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-blue-700 text-white">
               <Wallet className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">Budget Agib</p>
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">Budget Agib</p>
               <h1 className="text-xl font-extrabold">Selamat datang</h1>
             </div>
           </div>
@@ -128,7 +128,7 @@ export function AuthGate({ theme, onToggleTheme, authError }) {
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-wait disabled:opacity-60"
+            className="w-full rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-wait disabled:opacity-60"
           >
             {busy ? 'Memproses...' : 'Masuk'}
           </button>
@@ -160,7 +160,7 @@ export function SupabaseDataError({ theme, message, onRetry }) {
         <button
           type="button"
           onClick={onRetry}
-          className="mt-5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+          className="mt-5 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
         >
           Coba lagi
         </button>

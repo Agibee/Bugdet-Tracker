@@ -15,6 +15,18 @@ import {
   Moon,
   Sun,
   LogOut,
+  SlidersHorizontal,
+  CalendarDays,
+  Utensils,
+  CarFront,
+  ShoppingBag,
+  Gamepad2,
+  Smartphone,
+  Zap,
+  Home,
+  HeartPulse,
+  Plane,
+  Landmark,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -57,8 +69,45 @@ const INITIAL_CATEGORIES = [
   { id: 'cat-exp-5', name: 'Hiburan & Nongkrong', type: 'expense', monthly_budget: 300000, color: '#8b5cf6' },
 ];
 
-const todayStr = () => new Date().toISOString().slice(0, 10);
-const currentMonthStr = () => new Date().toISOString().slice(0, 7);
+const ADDITIONAL_DEFAULT_CATEGORIES = [
+  { id: 'cat-inc-3', name: 'Investasi & Bunga', type: 'income', monthly_budget: 0, color: '#14b8a6' },
+  { id: 'cat-inc-4', name: 'Lainnya', type: 'income', monthly_budget: 0, color: '#0ea5e9' },
+  { id: 'cat-exp-6', name: 'Belanja & Keperluan', type: 'expense', monthly_budget: 0, color: '#f97316' },
+  { id: 'cat-exp-7', name: 'Kesehatan & Obat', type: 'expense', monthly_budget: 0, color: '#ec4899' },
+  { id: 'cat-exp-8', name: 'Pendidikan', type: 'expense', monthly_budget: 0, color: '#8b5cf6' },
+  { id: 'cat-exp-9', name: 'Lainnya', type: 'expense', monthly_budget: 0, color: '#64748b' },
+];
+
+const CATEGORY_DEFAULTS_VERSION = 1;
+
+const localDateStr = (date = new Date()) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+const todayStr = () => localDateStr();
+const currentMonthStr = () => todayStr().slice(0, 7);
+
+const getDashboardDateLabel = (selectedMonth) => {
+  const today = new Date();
+  const todayMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+  const date =
+    selectedMonth === todayMonth
+      ? today
+      : new Date(`${selectedMonth}-01T12:00:00`);
+
+  return date.toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+};
+
+const getGreeting = () => {
+  const hour = new Date().getHours();
+  if (hour < 11) return 'Selamat pagi!';
+  if (hour < 15) return 'Selamat siang!';
+  if (hour < 18) return 'Selamat sore!';
+  return 'Selamat malam!';
+};
 
 const INITIAL_TRANSACTIONS = [
   {
@@ -115,11 +164,27 @@ const formatIDR = (val) =>
     maximumFractionDigits: 0,
   }).format(Number(val) || 0);
 
+const getCategoryIcon = (category) => {
+  const name = (category?.name || '').toLowerCase();
+  if (name.includes('makan') || name.includes('minum')) return Utensils;
+  if (name.includes('transport') || name.includes('bensin') || name.includes('motor')) return CarFront;
+  if (name.includes('belanja')) return ShoppingBag;
+  if (name.includes('hiburan') || name.includes('nongkrong')) return Gamepad2;
+  if (name.includes('pulsa') || name.includes('kuota') || name.includes('tagihan')) return Smartphone;
+  if (name.includes('listrik')) return Zap;
+  if (name.includes('kost') || name.includes('sewa') || name.includes('rumah')) return Home;
+  if (name.includes('kesehatan')) return HeartPulse;
+  if (name.includes('liburan') || name.includes('travel')) return Plane;
+  if (category?.type === 'income') return Landmark;
+  return ShoppingBag;
+};
+
 const createInitialState = () => ({
   accounts: INITIAL_ACCOUNTS,
-  categories: INITIAL_CATEGORIES,
+  categories: [...INITIAL_CATEGORIES, ...ADDITIONAL_DEFAULT_CATEGORIES],
   transactions: INITIAL_TRANSACTIONS,
   goals: INITIAL_GOALS,
+  categoryDefaultsVersion: CATEGORY_DEFAULTS_VERSION,
 });
 
 const isBudgetData = (value) =>
@@ -128,6 +193,20 @@ const isBudgetData = (value) =>
   Array.isArray(value.categories) &&
   Array.isArray(value.transactions) &&
   Array.isArray(value.goals);
+
+const migrateBudgetCategories = (data) => {
+  if ((data.categoryDefaultsVersion || 0) >= CATEGORY_DEFAULTS_VERSION) return data;
+
+  const existingCategoryIds = new Set(data.categories.map((category) => category.id));
+  return {
+    ...data,
+    categories: [
+      ...data.categories,
+      ...ADDITIONAL_DEFAULT_CATEGORIES.filter((category) => !existingCategoryIds.has(category.id)),
+    ],
+    categoryDefaultsVersion: CATEGORY_DEFAULTS_VERSION,
+  };
+};
 
 export default function App() {
   const [theme, setTheme] = useState(() => {
@@ -148,7 +227,10 @@ export default function App() {
   const [state, setState] = useState(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) return JSON.parse(raw);
+      if (raw) {
+        const stored = JSON.parse(raw);
+        return isBudgetData(stored) ? migrateBudgetCategories(stored) : stored;
+      }
     } catch (_) {}
     return createInitialState();
   });
@@ -158,9 +240,11 @@ export default function App() {
   const [flowRange, setFlowRange] = useState(6);
   const [search, setSearch] = useState('');
   const [filterType, setFilterType] = useState('all');
+  const [quickType, setQuickType] = useState('expense');
 
   // Modal transaksi
   const [modalOpen, setModalOpen] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState(null);
   const [editingTxId, setEditingTxId] = useState(null);
   const [form, setForm] = useState({
     type: 'expense',
@@ -173,6 +257,8 @@ export default function App() {
   });
 
   // Form tambah akun & kategori
+  const [editingAccountId, setEditingAccountId] = useState(null);
+  const [editingCategoryId, setEditingCategoryId] = useState(null);
   const [newAcc, setNewAcc] = useState({ name: '', type: 'bank', initial_balance: '' });
   const [newCat, setNewCat] = useState({ name: '', type: 'expense', monthly_budget: '', color: '#0ea5e9' });
   const [newGoal, setNewGoal] = useState({ name: '', target_amount: '', current_amount: '' });
@@ -266,7 +352,7 @@ export default function App() {
           setSyncStatus('error');
           return;
         }
-        setState(data.data);
+        setState(migrateBudgetCategories(data.data));
       } else {
         let legacyDataAlreadyMigrated = false;
         try {
@@ -354,6 +440,11 @@ export default function App() {
     return map;
   }, [state.accounts, state.transactions]);
 
+  const totalBalance = useMemo(
+    () => Object.values(accountBalances).reduce((total, balance) => total + balance, 0),
+    [accountBalances]
+  );
+
   const monthTx = useMemo(
     () => state.transactions.filter((t) => (t.transaction_date || '').startsWith(selectedMonth)),
     [state.transactions, selectedMonth]
@@ -374,29 +465,56 @@ export default function App() {
     return { income, expense, net: income - expense, byCat };
   }, [monthTx]);
 
-  const monthlyFlow = useMemo(() => {
+  const monthProgress = useMemo(() => {
     const [year, month] = selectedMonth.split('-').map(Number);
-    const months = Array.from({ length: flowRange }, (_, index) => {
-      const date = new Date(year, month - flowRange + index, 1);
-      return {
-        key: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`,
-        label: date.toLocaleDateString('id-ID', { month: 'short', year: '2-digit' }),
+    if (!year || !month) return { day: 0, daysInMonth: 0, percent: 0 };
+
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const today = new Date();
+    const currentMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+    const day =
+      selectedMonth < currentMonth
+        ? daysInMonth
+        : selectedMonth > currentMonth
+        ? 0
+        : today.getDate();
+
+    return {
+      day,
+      daysInMonth,
+      percent: daysInMonth ? (day / daysInMonth) * 100 : 0,
+    };
+  }, [selectedMonth]);
+
+  const dailyFlow = useMemo(() => {
+    const [year, month] = selectedMonth.split('-').map(Number);
+    const startDate = new Date(year, month - flowRange, 1);
+    const endDate = new Date(year, month, 0);
+    const days = [];
+
+    for (const date = new Date(startDate); date <= endDate; date.setDate(date.getDate() + 1)) {
+      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+      days.push({
+        key,
+        label: flowRange === 1
+          ? String(date.getDate())
+          : date.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }),
         income: 0,
         expense: 0,
-      };
-    });
-    const monthTotals = new Map(months.map((item) => [item.key, item]));
+      });
+    }
+    const dayTotals = new Map(days.map((item) => [item.key, item]));
 
     state.transactions.forEach((transaction) => {
-      const transactionMonth = (transaction.transaction_date || '').slice(0, 7);
-      const totals = monthTotals.get(transactionMonth);
+      const transactionDate = (transaction.transaction_date || '').slice(0, 10);
+      const totals = dayTotals.get(transactionDate);
       const amount = Number(transaction.amount) || 0;
       if (!totals || amount <= 0) return;
       if (transaction.type === 'income') totals.income += amount;
       if (transaction.type === 'expense') totals.expense += amount;
     });
 
-    return months;
+    return days;
   }, [state.transactions, selectedMonth, flowRange]);
 
   const expenseCategories = useMemo(
@@ -419,6 +537,25 @@ export default function App() {
         .filter((d) => d.value > 0),
     [expenseCategories, summary.byCat]
   );
+
+  const openQuickTransaction = (presetType = 'expense', categoryId = '', amount = '') => {
+    setEditingTxId(null);
+    setQuickType(presetType);
+    setForm({
+      type: presetType,
+      amount,
+      account_id: state.accounts[0]?.id || '',
+      to_account_id: state.accounts[1]?.id || state.accounts[0]?.id || '',
+      category_id:
+        categoryId ||
+        (presetType === 'income'
+          ? incomeCategories[0]?.id || ''
+          : expenseCategories[0]?.id || ''),
+      transaction_date: `${selectedMonth}-${String(new Date().getDate()).padStart(2, '0')}`,
+      note: '',
+    });
+    setModalOpen(true);
+  };
 
   const openAddModal = (presetType = 'expense') => {
     setEditingTxId(null);
@@ -451,7 +588,7 @@ export default function App() {
     setModalOpen(true);
   };
 
-  const saveTransaction = (e) => {
+  const saveTransaction = (e, keepComposerOpen = false) => {
     e.preventDefault();
     const amt = Number(String(form.amount).replace(/\D/g, ''));
     if (!amt || amt <= 0) return;
@@ -490,15 +627,35 @@ export default function App() {
         ? prev.transactions.map((t) => (t.id === editingTxId ? payload : t))
         : [payload, ...prev.transactions],
     }));
-    setModalOpen(false);
+    if (keepComposerOpen) {
+      setForm((prev) => ({ ...prev, amount: '', note: '' }));
+    } else {
+      setModalOpen(false);
+    }
+  };
+
+  const setComposerType = (type) => {
+    setQuickType(type);
+    setForm((prev) => ({
+      ...prev,
+      type,
+      category_id:
+        type === 'income'
+          ? incomeCategories[0]?.id || ''
+          : type === 'expense'
+          ? expenseCategories[0]?.id || ''
+          : '',
+      to_account_id: prev.to_account_id || state.accounts[1]?.id || state.accounts[0]?.id || '',
+    }));
   };
 
   const deleteTx = (id) => {
-    if (!window.confirm('Hapus transaksi ini?')) return;
-    setState((prev) => ({
-      ...prev,
-      transactions: prev.transactions.filter((t) => t.id !== id),
-    }));
+    setDeleteConfirm({
+      title: 'Hapus transaksi?',
+      message: 'Transaksi yang dihapus tidak dapat dikembalikan.',
+      action: 'transaction',
+      payload: id,
+    });
   };
 
   const updateBudget = (catId, value) => {
@@ -516,16 +673,12 @@ export default function App() {
     const consequence = linkedTransactions
       ? ` ${linkedTransactions} transaksi lama akan tetap disimpan tanpa kategori.`
       : '';
-    if (!window.confirm(`Hapus kategori "${category.name}"?${consequence}`)) return;
-    setState((prev) => ({
-      ...prev,
-      categories: prev.categories.filter((item) => item.id !== category.id),
-      transactions: prev.transactions.map((tx) =>
-        tx.category_id === category.id
-          ? { ...tx, category_id: null, category_name: category.name }
-          : tx
-      ),
-    }));
+    setDeleteConfirm({
+      title: `Hapus kategori "${category.name}"?`,
+      message: consequence || 'Kategori ini akan dihapus dari daftar.',
+      action: 'category',
+      payload: category,
+    });
   };
 
   const deleteAccount = (account) => {
@@ -535,68 +688,159 @@ export default function App() {
     const consequence = linkedTransactions
       ? ` ${linkedTransactions} transaksi lama akan tetap disimpan dengan nama akun "${account.name}".`
       : '';
-    if (!window.confirm(`Hapus dompet "${account.name}"?${consequence}`)) return;
-    setState((prev) => ({
-      ...prev,
-      accounts: prev.accounts.filter((item) => item.id !== account.id),
-      transactions: prev.transactions.map((tx) => ({
-        ...tx,
-        ...(tx.account_id === account.id
-          ? { account_id: null, account_name: tx.account_name || account.name }
-          : {}),
-        ...(tx.to_account_id === account.id
-          ? { to_account_id: null, to_account_name: tx.to_account_name || account.name }
-          : {}),
-      })),
-    }));
+    setDeleteConfirm({
+      title: `Hapus dompet "${account.name}"?`,
+      message: consequence || 'Dompet ini akan dihapus dari daftar.',
+      action: 'account',
+      payload: account,
+    });
   };
 
   const addAccount = (e) => {
     e.preventDefault();
     if (!newAcc.name.trim()) return;
-    setState((prev) => ({
-      ...prev,
-      accounts: [
-        ...prev.accounts,
-        {
-          id: `acc-${Date.now()}`,
-          name: newAcc.name.trim(),
-          type: newAcc.type,
-          initial_balance: Number(newAcc.initial_balance) || 0,
-        },
-      ],
-    }));
+    const name = newAcc.name.trim();
+    const initialBalance = Number(newAcc.initial_balance) || 0;
+
+    if (editingAccountId) {
+      setState((prev) => ({
+        ...prev,
+        accounts: prev.accounts.map((account) =>
+          account.id === editingAccountId
+            ? { ...account, name, type: newAcc.type, initial_balance: initialBalance }
+            : account
+        ),
+        transactions: prev.transactions.map((transaction) => ({
+          ...transaction,
+          ...(transaction.account_id === editingAccountId ? { account_name: name } : {}),
+          ...(transaction.to_account_id === editingAccountId ? { to_account_name: name } : {}),
+        })),
+      }));
+      setEditingAccountId(null);
+    } else {
+      setState((prev) => ({
+        ...prev,
+        accounts: [
+          ...prev.accounts,
+          {
+            id: `acc-${Date.now()}`,
+            name,
+            type: newAcc.type,
+            initial_balance: initialBalance,
+          },
+        ],
+      }));
+    }
+
     setNewAcc({ name: '', type: 'bank', initial_balance: '' });
   };
 
   const addCategory = (e) => {
     e.preventDefault();
     if (!newCat.name.trim()) return;
-    setState((prev) => ({
-      ...prev,
-      categories: [
-        ...prev.categories,
-        {
-          id: `cat-${Date.now()}`,
-          name: newCat.name.trim(),
-          type: newCat.type,
-          monthly_budget:
-            newCat.type === 'expense'
-              ? Math.max(0, Number(newCat.monthly_budget) || 0)
-              : 0,
-          color: newCat.color,
-        },
-      ],
-    }));
+    const name = newCat.name.trim();
+    const monthlyBudget =
+      newCat.type === 'expense'
+        ? Math.max(0, Number(newCat.monthly_budget) || 0)
+        : 0;
+
+    if (editingCategoryId) {
+      setState((prev) => ({
+        ...prev,
+        categories: prev.categories.map((category) =>
+          category.id === editingCategoryId
+            ? { ...category, name, monthly_budget: monthlyBudget }
+            : category
+        ),
+        transactions: prev.transactions.map((transaction) =>
+          transaction.category_id === editingCategoryId
+            ? { ...transaction, category_name: name }
+            : transaction
+        ),
+      }));
+      setEditingCategoryId(null);
+    } else {
+      setState((prev) => ({
+        ...prev,
+        categories: [
+          ...prev.categories,
+          {
+            id: `cat-${Date.now()}`,
+            name,
+            type: newCat.type,
+            monthly_budget: monthlyBudget,
+            color: newCat.color,
+          },
+        ],
+      }));
+    }
+
+    setNewCat({ name: '', type: 'expense', monthly_budget: '', color: '#0ea5e9' });
+  };
+
+  const cancelAccountEdit = () => {
+    setEditingAccountId(null);
+    setNewAcc({ name: '', type: 'bank', initial_balance: '' });
+  };
+
+  const cancelCategoryEdit = () => {
+    setEditingCategoryId(null);
     setNewCat({ name: '', type: 'expense', monthly_budget: '', color: '#0ea5e9' });
   };
 
   const deleteGoal = (goal) => {
-    if (!window.confirm(`Hapus target "${goal.name}"?`)) return;
-    setState((prev) => ({
-      ...prev,
-      goals: prev.goals.filter((item) => item.id !== goal.id),
-    }));
+    setDeleteConfirm({
+      title: `Hapus target "${goal.name}"?`,
+      message: 'Target tabungan yang dihapus tidak dapat dikembalikan.',
+      action: 'goal',
+      payload: goal,
+    });
+  };
+
+  const confirmDelete = () => {
+    if (!deleteConfirm) return;
+
+    const { action, payload } = deleteConfirm;
+
+    if (action === 'transaction') {
+      setState((prev) => ({
+        ...prev,
+        transactions: prev.transactions.filter((tx) => tx.id !== payload),
+      }));
+    } else if (action === 'category') {
+      setState((prev) => ({
+        ...prev,
+        categories: prev.categories.filter((item) => item.id !== payload.id),
+        transactions: prev.transactions.map((tx) =>
+          tx.category_id === payload.id
+            ? { ...tx, category_id: null, category_name: payload.name }
+            : tx
+        ),
+      }));
+      if (editingCategoryId === payload.id) cancelCategoryEdit();
+    } else if (action === 'account') {
+      setState((prev) => ({
+        ...prev,
+        accounts: prev.accounts.filter((item) => item.id !== payload.id),
+        transactions: prev.transactions.map((tx) => ({
+          ...tx,
+          ...(tx.account_id === payload.id
+            ? { account_id: null, account_name: tx.account_name || payload.name }
+            : {}),
+          ...(tx.to_account_id === payload.id
+            ? { to_account_id: null, to_account_name: tx.to_account_name || payload.name }
+            : {}),
+        })),
+      }));
+      if (editingAccountId === payload.id) cancelAccountEdit();
+    } else if (action === 'goal') {
+      setState((prev) => ({
+        ...prev,
+        goals: prev.goals.filter((item) => item.id !== payload.id),
+      }));
+    }
+
+    setDeleteConfirm(null);
   };
 
   const addGoal = (e) => {
@@ -723,7 +967,7 @@ export default function App() {
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 shadow-sm backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white shadow-lg shadow-emerald-600/20">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-blue-700 text-white shadow-lg shadow-blue-600/20">
               <Wallet className="h-5 w-5" />
             </div>
             <div>
@@ -732,7 +976,7 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-1 flex-wrap items-center justify-end gap-2 sm:flex-none">
             <button
               type="button"
               onClick={() => setTheme((current) => (current === 'dark' ? 'light' : 'dark'))}
@@ -746,32 +990,34 @@ export default function App() {
               type="month"
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+              className="max-w-[150px] flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm sm:max-w-none sm:flex-none"
             />
             <button
               onClick={() => openAddModal('expense')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-sm font-semibold text-white shadow-sm shadow-emerald-700/20 transition hover:bg-emerald-700"
+              title="Tambah transaksi"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-sm font-semibold text-white shadow-sm shadow-blue-700/20 transition hover:bg-blue-700"
             >
-              <Plus className="h-4 w-4" /> Transaksi
+              <Plus className="h-4 w-4" /> <span className="hidden sm:inline">Transaksi</span>
             </button>
             <button
               onClick={exportCSV}
+              title="Ekspor CSV"
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium transition hover:bg-slate-50"
             >
-              <Download className="h-4 w-4" /> CSV
+              <Download className="h-4 w-4" /> <span className="hidden sm:inline">CSV</span>
             </button>
             <button
               onClick={signOut}
               title="Keluar dari akun"
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
             >
-              <LogOut className="h-4 w-4" /> Keluar
+              <LogOut className="h-4 w-4" /> <span className="hidden sm:inline">Keluar</span>
             </button>
           </div>
         </div>
 
         {/* Nav */}
-        <nav className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 pb-3">
+        <nav className="mx-auto grid max-w-7xl grid-cols-2 gap-1 px-4 pb-3 sm:flex sm:overflow-x-auto">
           {[
             ['dashboard', 'Dashboard'],
             ['transactions', 'Transaksi'],
@@ -781,9 +1027,9 @@ export default function App() {
             <button
               key={key}
               onClick={() => setTab(key)}
-              className={`whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold transition ${
+              className={`whitespace-nowrap rounded-xl px-3 py-2 text-center text-xs font-semibold transition sm:px-4 sm:text-sm ${
                 tab === key
-                  ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-700/20'
+                  ? 'bg-blue-600 text-white shadow-sm shadow-blue-700/20'
                   : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
@@ -793,12 +1039,12 @@ export default function App() {
         </nav>
       </header>
 
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-8">
+      <main className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:space-y-6 sm:py-8">
         {tab === 'dashboard' && (
           <>
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <p className="text-sm font-semibold uppercase tracking-[0.16em] text-emerald-700">
+                <p className="text-sm font-semibold uppercase tracking-[0.16em] text-blue-700">
                   Ringkasan keuangan
                 </p>
                 <h2 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
@@ -829,6 +1075,214 @@ export default function App() {
               </div>
             )}
 
+            <div className="dashboard-showcase">
+              <div className="dashboard-primary-grid">
+                <section className="cash-hero">
+                  <div className="cash-hero-orb cash-hero-orb-one" />
+                  <div className="cash-hero-orb cash-hero-orb-two" />
+                  <div className="cash-hero-top">
+                    <div>
+                      <p className="cash-greeting">{getGreeting()}</p>
+                      <p className="cash-date">{getDashboardDateLabel(selectedMonth)}</p>
+                    </div>
+                    <div className="cash-health">
+                      <span>◔</span>
+                      <strong>{monthTx.length}</strong> transaksi tercatat
+                    </div>
+                  </div>
+
+                  <div className="cash-balance">
+                    <p>Total Saldo</p>
+                    <h2>{formatIDR(totalBalance)}</h2>
+                    <small>Saldo gabungan seluruh akun saat ini</small>
+                  </div>
+
+                  <div
+                    className="cash-progress"
+                    role="progressbar"
+                    aria-label={`Progress hari bulan ${selectedMonth}`}
+                    aria-valuemin={0}
+                    aria-valuemax={monthProgress.daysInMonth}
+                    aria-valuenow={monthProgress.day}
+                  >
+                    <span style={{ width: `${monthProgress.percent}%` }} />
+                  </div>
+                  <div className="cash-progress-label">
+                    <span>Progress bulan</span>
+                    <span>
+                      {monthProgress.day === 0
+                        ? `Belum dimulai · 0 dari ${monthProgress.daysInMonth}`
+                        : `Hari ke-${monthProgress.day} dari ${monthProgress.daysInMonth}`}
+                    </span>
+                  </div>
+
+                  <div className="cash-mini-grid">
+                    <div>
+                      <span>Pemasukan</span>
+                      <strong>{formatIDR(summary.income)}</strong>
+                    </div>
+                    <div>
+                      <span>Pengeluaran</span>
+                      <strong>{formatIDR(summary.expense)}</strong>
+                    </div>
+                    <div className="cashflow-month-card">
+                      <span>Cashflow Bulan Ini</span>
+                      <strong className={summary.net < 0 ? 'cashflow-negative' : 'cashflow-positive'}>
+                        {formatIDR(summary.net)}
+                      </strong>
+                      <small>Pemasukan − pengeluaran; anggaran tidak dihitung.</small>
+                    </div>
+                    <div>
+                      <span>Ditabung</span>
+                      <strong>{formatIDR(state.goals.reduce((total, goal) => total + Number(goal.current_amount || 0), 0))}</strong>
+                    </div>
+                  </div>
+                </section>
+
+                <aside className="quick-entry">
+                  <h2>Catat transaksi</h2>
+                  <div className="quick-tabs">
+                    {[
+                      ['expense', 'Pengeluaran'],
+                      ['income', 'Pemasukan'],
+                    ].map(([type, label]) => (
+                      <button
+                        key={type}
+                        type="button"
+                        onClick={() => setComposerType(type)}
+                        className={quickType === type ? 'active' : ''}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    className="quick-amount"
+                    onClick={() => openQuickTransaction(quickType)}
+                  >
+                    <span>Jumlah</span>
+                    <strong>Klik untuk isi nominal</strong>
+                  </button>
+
+                  <div className="quick-presets">
+                    {[10000, 25000, 50000, 100000, 500000].map((amount) => (
+                      <button
+                        key={amount}
+                        type="button"
+                        onClick={() => openQuickTransaction(quickType, '', String(amount))}
+                      >
+                        {amount === 500000 ? '500 rb' : `${amount / 1000} rb`}
+                      </button>
+                    ))}
+                  </div>
+
+                  <p className="quick-category-title">Kategori</p>
+                  <div className="quick-category-grid">
+                    {(quickType === 'income' ? incomeCategories : expenseCategories).map((category) => {
+                      const Icon = getCategoryIcon(category);
+                      return (
+                        <button
+                          key={category.id}
+                          type="button"
+                          onClick={() => openQuickTransaction(quickType, category.id)}
+                          title={category.name}
+                        >
+                          <span><Icon className="h-5 w-5" /></span>
+                          <strong>{category.name.replace(/ & .*/, '').replace(/Pemasukan /, '')}</strong>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </aside>
+              </div>
+
+              <div className="dashboard-date-row">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const [year, month] = selectedMonth.split('-').map(Number);
+                    const date = new Date(year, month - 2, 1);
+                    setSelectedMonth(`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`);
+                  }}
+                  aria-label="Bulan sebelumnya"
+                >
+                  ‹
+                </button>
+                <strong>
+                  {getDashboardDateLabel(selectedMonth)}
+                </strong>
+                <div className="dashboard-date-control">
+                  <input
+                    type="month"
+                    value={selectedMonth}
+                    onChange={(event) => setSelectedMonth(event.target.value)}
+                    aria-label="Pilih bulan"
+                  />
+                  <CalendarDays className="h-4 w-4" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const [year, month] = selectedMonth.split('-').map(Number);
+                      const date = new Date(year, month, 1);
+                      setSelectedMonth(`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`);
+                    }}
+                    aria-label="Bulan berikutnya"
+                  >
+                    ›
+                  </button>
+                </div>
+              </div>
+
+              <div className="dashboard-summary-grid">
+                {[
+                  {
+                    label: 'Pemasukan',
+                    value: summary.income,
+                    detail: 'uang masuk',
+                    icon: ArrowDownRight,
+                    tone: 'green',
+                  },
+                  {
+                    label: 'Pengeluaran',
+                    value: summary.expense,
+                    detail: 'diluar tabungan',
+                    icon: ArrowUpRight,
+                    tone: 'orange',
+                  },
+                  {
+                    label: 'Ditabung',
+                    value: state.goals.reduce((total, goal) => total + Number(goal.current_amount || 0), 0),
+                    detail: 'tabungan terkumpul',
+                    icon: PiggyBank,
+                    tone: 'blue',
+                  },
+                  {
+                    label: 'Cashflow Bulan Ini',
+                    value: summary.net,
+                    detail: 'pemasukan - pengeluaran',
+                    icon: Wallet,
+                    tone: 'teal',
+                  },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <article key={item.label} className={`dashboard-summary-card ${item.tone}`}>
+                      <div className="dashboard-summary-label">
+                        <span><Icon className="h-4 w-4" /></span>
+                        <strong>{item.label}</strong>
+                      </div>
+                      <p>{formatIDR(item.value)}</p>
+                      <small>{item.detail}</small>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="dashboard-legacy">
+
             {/* Ringkasan */}
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
@@ -855,23 +1309,38 @@ export default function App() {
               </div>
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
                 <div className="flex items-center justify-between text-xs text-slate-500">
-                  <span>Sisa Cashflow</span>
+                  <span>Total Saldo</span>
                   <span className="rounded-xl bg-sky-50 p-2">
                     <PiggyBank className="h-4 w-4 text-sky-600" />
                   </span>
                 </div>
-                <p className="mt-3 text-2xl font-extrabold tracking-tight">{formatIDR(summary.net)}</p>
+                <p className="mt-3 text-2xl font-extrabold tracking-tight">{formatIDR(totalBalance)}</p>
               </div>
             </div>
 
             {/* Saldo Akun */}
-            <section>
-              <h2 className="mb-3 text-sm font-bold text-slate-700">Saldo Dompet & Akun</h2>
+            <section className="dashboard-account-section">
+              <div className="dashboard-account-heading">
+                <h2 className="mb-3 text-sm font-bold text-slate-700">Saldo Dompet & Akun</h2>
+                <p>Total saldo semua akun <strong>{formatIDR(totalBalance)}</strong></p>
+              </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {state.accounts.map((acc, index) => (
-                  <div key={acc.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
-                    <p className="text-xs uppercase tracking-wide text-slate-400">{acc.type}</p>
-                    <p className="mt-1 font-medium text-slate-800">{acc.name}</p>
+                  <div key={acc.id} className="dashboard-account-card rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                          {{ cash: 'Tunai', bank: 'Bank', ewallet: 'E-Wallet', savings: 'Tabungan' }[acc.type] || acc.type}
+                        </p>
+                        <p className="mt-1 font-medium text-slate-800">{acc.name}</p>
+                      </div>
+                      <span className={`dashboard-account-icon tone-${acc.type}`}>
+                        {acc.type === 'bank' ? <Landmark className="h-5 w-5" /> :
+                          acc.type === 'ewallet' ? <Smartphone className="h-5 w-5" /> :
+                            acc.type === 'savings' ? <PiggyBank className="h-5 w-5" /> :
+                              <Wallet className="h-5 w-5" />}
+                      </span>
+                    </div>
                     <p className={`mt-3 text-lg font-extrabold tracking-tight ${index % 2 === 0 ? 'text-emerald-700' : 'text-slate-900'}`}>
                       {formatIDR(accountBalances[acc.id])}
                     </p>
@@ -883,7 +1352,7 @@ export default function App() {
             <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">
+                  <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">
                     Tren keuangan
                   </p>
                   <h2 className="mt-1 text-lg font-extrabold tracking-tight">
@@ -904,7 +1373,7 @@ export default function App() {
                         aria-pressed={flowRange === range}
                         className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                           flowRange === range
-                            ? 'bg-white text-emerald-700 shadow-sm'
+                            ? 'bg-white text-blue-700 shadow-sm'
                             : 'text-slate-500 hover:text-slate-800'
                         }`}
                       >
@@ -926,13 +1395,13 @@ export default function App() {
               </div>
               <p className="mt-1 text-sm text-slate-500">
                 {flowRange === 1
-                  ? 'Ringkasan untuk bulan yang dipilih.'
-                  : `Perbandingan ${flowRange} bulan hingga bulan yang dipilih.`}
+                  ? 'Rincian pemasukan dan pengeluaran per tanggal di bulan yang dipilih.'
+                  : `Rincian harian selama ${flowRange} bulan hingga bulan yang dipilih.`}
               </p>
-              {monthlyFlow.some((item) => item.income > 0 || item.expense > 0) ? (
-                <div className="mt-5 h-72" role="img" aria-label={`Grafik pemasukan dan pengeluaran ${flowRange === 1 ? 'bulan ini' : `${flowRange} bulan terakhir`}`}>
+              {dailyFlow.some((item) => item.income > 0 || item.expense > 0) ? (
+                <div className="mt-5 h-72" role="img" aria-label={`Grafik pemasukan dan pengeluaran per tanggal selama ${flowRange} bulan hingga bulan yang dipilih`}>
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={monthlyFlow} barCategoryGap="30%" margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                    <BarChart data={dailyFlow} barCategoryGap="30%" margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                       <defs>
                         <linearGradient id="incomeGradient" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="0%" stopColor="#34d399" />
@@ -950,7 +1419,7 @@ export default function App() {
                       />
                       <XAxis
                         dataKey="label"
-                        interval={flowRange > 6 ? 1 : 0}
+                        interval={dailyFlow.length > 20 ? Math.ceil(dailyFlow.length / 8) - 1 : 0}
                         axisLine={false}
                         tickLine={false}
                         tick={{ fill: theme === 'dark' ? '#91a0b4' : '#64748b', fontSize: 12 }}
@@ -1008,7 +1477,23 @@ export default function App() {
                             <Cell key={idx} fill={entry.color} />
                           ))}
                         </Pie>
-                        <Tooltip formatter={(v) => formatIDR(v)} />
+                        <Tooltip
+                          formatter={(value) => [formatIDR(value), 'Nominal']}
+                          contentStyle={{
+                            backgroundColor: theme === 'dark' ? '#111c2e' : '#ffffff',
+                            borderColor: theme === 'dark' ? '#34445b' : '#e2e8f0',
+                            borderRadius: '12px',
+                            color: theme === 'dark' ? '#e5edf7' : '#0f172a',
+                            boxShadow: '0 12px 30px rgb(15 23 42 / 12%)',
+                          }}
+                          itemStyle={{
+                            color: theme === 'dark' ? '#e5edf7' : '#334155',
+                          }}
+                          labelStyle={{
+                            color: theme === 'dark' ? '#e5edf7' : '#0f172a',
+                            fontWeight: 700,
+                          }}
+                        />
                       </PieChart>
                     </ResponsiveContainer>
                   </div>
@@ -1047,11 +1532,138 @@ export default function App() {
                 </div>
               </div>
             </div>
+            </div>
           </>
         )}
 
         {tab === 'transactions' && (
-          <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+          <div className="transaction-workspace">
+            <aside className="transaction-composer-card">
+              <div className="transaction-composer-head">
+                <div>
+                  <p>Catat cepat</p>
+                  <h2>Transaksi baru</h2>
+                </div>
+              </div>
+
+              <div className="transaction-type-tabs">
+                {[
+                  ['expense', 'Pengeluaran'],
+                  ['income', 'Pemasukan'],
+                  ['transfer', 'Transfer'],
+                ].map(([type, label]) => (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => setComposerType(type)}
+                    className={quickType === type ? 'active' : ''}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <form className="transaction-composer-form" onSubmit={(event) => saveTransaction(event, true)}>
+                <label>
+                  <span>Jumlah (Rp)</span>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={form.amount}
+                    onChange={(event) => setForm((prev) => ({ ...prev, amount: event.target.value }))}
+                    placeholder="Contoh: 50000"
+                  />
+                </label>
+
+                <div className="transaction-presets">
+                  {[10000, 25000, 50000, 100000, 500000].map((amount) => (
+                    <button
+                      key={amount}
+                      type="button"
+                      onClick={() => setForm((prev) => ({ ...prev, amount: String(amount) }))}
+                    >
+                      {amount >= 1000000 ? `${amount / 1000000} jt` : `${amount / 1000} rb`}
+                    </button>
+                  ))}
+                </div>
+
+                <label>
+                  <span>{quickType === 'transfer' ? 'Dari akun' : 'Akun / Dompet'}</span>
+                  <select
+                    required
+                    value={form.account_id}
+                    onChange={(event) => setForm((prev) => ({ ...prev, account_id: event.target.value }))}
+                  >
+                    {state.accounts.map((account) => (
+                      <option key={account.id} value={account.id}>{account.name}</option>
+                    ))}
+                  </select>
+                </label>
+
+                {quickType === 'transfer' ? (
+                  <label>
+                    <span>Ke akun</span>
+                    <select
+                      required
+                      value={form.to_account_id}
+                      onChange={(event) => setForm((prev) => ({ ...prev, to_account_id: event.target.value }))}
+                    >
+                      {state.accounts.map((account) => (
+                        <option key={account.id} value={account.id}>{account.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <>
+                    <p className="transaction-category-label">Kategori</p>
+                    <div className="transaction-category-grid">
+                      {(quickType === 'income' ? incomeCategories : expenseCategories).map((category) => {
+                        const Icon = getCategoryIcon(category);
+                        return (
+                          <button
+                            key={category.id}
+                            type="button"
+                            aria-pressed={form.category_id === category.id}
+                            className={form.category_id === category.id ? 'active' : ''}
+                            onClick={() => setForm((prev) => ({ ...prev, category_id: category.id }))}
+                          >
+                            <span><Icon className="h-5 w-5" /></span>
+                            <strong>{category.name.replace(/ & .*/, '').replace(/Pemasukan /, '')}</strong>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+
+                <label>
+                  <span>Tanggal</span>
+                  <input
+                    type="date"
+                    required
+                    value={form.transaction_date}
+                    onChange={(event) => setForm((prev) => ({ ...prev, transaction_date: event.target.value }))}
+                  />
+                </label>
+
+                <label>
+                  <span>Catatan</span>
+                  <input
+                    value={form.note}
+                    onChange={(event) => setForm((prev) => ({ ...prev, note: event.target.value }))}
+                    placeholder="Opsional..."
+                  />
+                </label>
+
+                <button type="submit" className="transaction-composer-submit">
+                  <Plus className="h-4 w-4" />
+                  Simpan transaksi
+                </button>
+              </form>
+            </aside>
+
+          <div className="transaction-list-card">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="relative flex-1 min-w-[200px]">
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
@@ -1062,16 +1674,21 @@ export default function App() {
                   className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm"
                 />
               </div>
-              <div className="flex gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5 sm:flex">
                 {['all', 'expense', 'income', 'transfer'].map((t) => (
                   <button
                     key={t}
                     onClick={() => setFilterType(t)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize ${
-                      filterType === t ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
+                      filterType === t ? 'bg-slate-900 text-white shadow-sm' : 'bg-slate-100 text-slate-600'
                     }`}
                   >
-                    {t === 'all' ? 'Semua' : t}
+                    {{
+                      all: 'Semua',
+                      expense: 'Pengeluaran',
+                      income: 'Pemasukan',
+                      transfer: 'Transfer',
+                    }[t]}
                   </button>
                 ))}
               </div>
@@ -1088,21 +1705,21 @@ export default function App() {
                 const accountName = acc?.name || tx.account_name || 'Akun dihapus';
                 const toAccountName = toAcc?.name || tx.to_account_name || 'Akun dihapus';
                 return (
-                  <div key={tx.id} className="flex items-center justify-between gap-3 py-3">
-                    <div>
+                  <div key={tx.id} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
                       <p className="text-sm font-medium">
                         {tx.type === 'transfer'
                           ? `Transfer: ${accountName} → ${toAccountName}`
                           : cat?.name || tx.category_name || 'Transaksi'}
                       </p>
-                      <p className="text-xs text-slate-500">
+                      <p className="mt-1 break-words text-xs leading-5 text-slate-500">
                         {tx.transaction_date} • {accountName}
                         {tx.note ? ` • ${tx.note}` : ''}
                       </p>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
                       <span
-                        className={`text-sm font-bold ${
+                        className={`text-sm font-bold tabular-nums ${
                           tx.type === 'income'
                             ? 'text-emerald-600'
                             : tx.type === 'expense'
@@ -1113,10 +1730,22 @@ export default function App() {
                         {tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : ''}
                         {formatIDR(tx.amount)}
                       </span>
-                      <button onClick={() => openEditModal(tx)} className="text-slate-400 hover:text-slate-700">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(tx)}
+                        aria-label="Edit transaksi"
+                        title="Edit transaksi"
+                        className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                      >
                         <Pencil className="h-4 w-4" />
                       </button>
-                      <button onClick={() => deleteTx(tx.id)} className="text-slate-400 hover:text-rose-600">
+                      <button
+                        type="button"
+                        onClick={() => deleteTx(tx.id)}
+                        aria-label="Hapus transaksi"
+                        title="Hapus transaksi"
+                        className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      >
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
@@ -1124,6 +1753,7 @@ export default function App() {
                 );
               })}
             </div>
+          </div>
           </div>
         )}
 
@@ -1147,28 +1777,48 @@ export default function App() {
                           min="0"
                           value={cat.monthly_budget || ''}
                           onChange={(event) => updateBudget(cat.id, event.target.value)}
+                          disabled={editingCategoryId === cat.id}
                           aria-label={`Budget bulanan ${cat.name}`}
                           placeholder="Budget (Rp)"
                           className="mt-2 w-36 rounded-lg border border-slate-300 px-2.5 py-1.5 text-right text-sm"
                         />
                       )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => deleteCategory(cat)}
-                      aria-label={`Hapus kategori ${cat.name}`}
-                      title="Hapus kategori"
-                      className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingCategoryId(cat.id);
+                          setNewCat({
+                            name: cat.name,
+                            type: cat.type,
+                            monthly_budget: String(cat.monthly_budget || ''),
+                            color: cat.color || '#0ea5e9',
+                          });
+                        }}
+                        aria-label={`Edit kategori ${cat.name}`}
+                        title="Edit kategori"
+                        className="rounded-lg p-2 text-slate-500 hover:bg-blue-50 hover:text-blue-600"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteCategory(cat)}
+                        aria-label={`Hapus kategori ${cat.name}`}
+                        title="Hapus kategori"
+                        className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
                 ))}
                 {state.categories.length === 0 && (
                   <p className="py-3 text-center text-sm text-slate-400">Belum ada kategori.</p>
                 )}
               </div>
-              <form onSubmit={addCategory} className="flex flex-wrap gap-2 border-t pt-4">
+              <form onSubmit={addCategory} className="grid gap-2 border-t pt-4 sm:grid-cols-[minmax(0,1fr)_150px]">
                 <input
                   required
                   value={newCat.name}
@@ -1180,7 +1830,8 @@ export default function App() {
                   value={newCat.type}
                   onChange={(e) => setNewCat({ ...newCat, type: e.target.value, monthly_budget: '' })}
                   aria-label="Jenis kategori"
-                  className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+                  disabled={editingCategoryId !== null}
+                  className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm disabled:bg-slate-100 disabled:text-slate-500"
                 >
                   <option value="expense">Pengeluaran</option>
                   <option value="income">Pemasukan</option>
@@ -1192,12 +1843,23 @@ export default function App() {
                     value={newCat.monthly_budget}
                     onChange={(e) => setNewCat({ ...newCat, monthly_budget: e.target.value })}
                     placeholder="Budget (Rp)"
-                    className="w-32 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
                   />
                 )}
-                <button className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700">
-                  Tambah
-                </button>
+                <div className="flex gap-2 sm:col-span-2">
+                  {editingCategoryId !== null && (
+                    <button
+                      type="button"
+                      onClick={cancelCategoryEdit}
+                      className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+                    >
+                      Batal
+                    </button>
+                  )}
+                  <button className="flex-1 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700">
+                    {editingCategoryId !== null ? 'Simpan perubahan' : 'Tambah'}
+                  </button>
+                </div>
               </form>
             </div>
 
@@ -1207,25 +1869,48 @@ export default function App() {
                 {state.accounts.map((acc) => (
                   <div key={acc.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-sm">
                     <div className="min-w-0">
-                      <span className="font-medium">{acc.name} ({acc.type})</span>
+                      <span className="font-medium">
+                        {acc.name}
+                        <span className="ml-1.5 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                          {{ cash: 'Tunai', bank: 'Bank', ewallet: 'E-Wallet', savings: 'Tabungan' }[acc.type] || acc.type}
+                        </span>
+                      </span>
                       <p className="mt-0.5 font-semibold">{formatIDR(accountBalances[acc.id])}</p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => deleteAccount(acc)}
-                      aria-label={`Hapus dompet ${acc.name}`}
-                      title="Hapus dompet"
-                      className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingAccountId(acc.id);
+                          setNewAcc({
+                            name: acc.name,
+                            type: acc.type,
+                            initial_balance: String(acc.initial_balance ?? ''),
+                          });
+                        }}
+                        aria-label={`Edit akun ${acc.name}`}
+                        title="Edit akun"
+                        className="rounded-lg p-2 text-slate-500 hover:bg-blue-50 hover:text-blue-600"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteAccount(acc)}
+                        aria-label={`Hapus dompet ${acc.name}`}
+                        title="Hapus dompet"
+                        className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
                 ))}
                 {state.accounts.length === 0 && (
                   <p className="py-3 text-center text-sm text-slate-400">Belum ada dompet.</p>
                 )}
               </div>
-              <form onSubmit={addAccount} className="flex flex-wrap gap-2 border-t pt-4">
+              <form onSubmit={addAccount} className="grid gap-2 border-t pt-4 sm:grid-cols-[minmax(0,1fr)_150px]">
                 <input
                   required
                   value={newAcc.name}
@@ -1238,10 +1923,10 @@ export default function App() {
                   onChange={(e) => setNewAcc({ ...newAcc, type: e.target.value })}
                   className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
                 >
-                  <option value="cash">cash</option>
-                  <option value="bank">bank</option>
-                  <option value="ewallet">ewallet</option>
-                  <option value="savings">savings</option>
+                  <option value="cash">Tunai</option>
+                  <option value="bank">Bank</option>
+                  <option value="ewallet">E-Wallet</option>
+                  <option value="savings">Tabungan</option>
                 </select>
                 <input
                   type="number"
@@ -1249,11 +1934,22 @@ export default function App() {
                   value={newAcc.initial_balance}
                   onChange={(e) => setNewAcc({ ...newAcc, initial_balance: e.target.value })}
                   placeholder="Saldo awal"
-                  className="w-32 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
                 />
-                <button className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm text-white">
-                  Tambah
-                </button>
+                <div className="flex gap-2 sm:col-span-2">
+                  {editingAccountId !== null && (
+                    <button
+                      type="button"
+                      onClick={cancelAccountEdit}
+                      className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+                    >
+                      Batal
+                    </button>
+                  )}
+                  <button className="flex-1 rounded-lg bg-slate-900 px-3 py-2 text-sm text-white">
+                    {editingAccountId !== null ? 'Simpan perubahan' : 'Tambah'}
+                  </button>
+                </div>
               </form>
             </div>
           </div>
@@ -1315,7 +2011,7 @@ export default function App() {
                           placeholder="Nominal setoran (Rp)"
                           className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
                         />
-                        <button className="shrink-0 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700">
+                        <button className="shrink-0 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700">
                           Tambah
                         </button>
                       </form>
@@ -1327,14 +2023,14 @@ export default function App() {
 
             <form
               onSubmit={addGoal}
-              className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-5"
+              className="grid gap-2 rounded-2xl border border-slate-200 bg-white p-5 sm:grid-cols-2 lg:grid-cols-4"
             >
               <input
                 required
                 value={newGoal.name}
                 onChange={(e) => setNewGoal({ ...newGoal, name: e.target.value })}
                 placeholder="Nama target tabungan..."
-                className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
               <input
                 type="number"
@@ -1343,7 +2039,7 @@ export default function App() {
                 value={newGoal.target_amount}
                 onChange={(e) => setNewGoal({ ...newGoal, target_amount: e.target.value })}
                 placeholder="Target (Rp)"
-                className="w-40 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
               <input
                 type="number"
@@ -1351,9 +2047,9 @@ export default function App() {
                 value={newGoal.current_amount}
                 onChange={(e) => setNewGoal({ ...newGoal, current_amount: e.target.value })}
                 placeholder="Saldo awal (Rp)"
-                className="w-40 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
-              <button className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white">
+              <button className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white sm:col-span-2 lg:col-span-4">
                 Tambah Target
               </button>
             </form>
@@ -1394,13 +2090,19 @@ export default function App() {
 
       {/* Modal Transaksi */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
+          <div className="max-h-[calc(100vh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="font-semibold">
                 {editingTxId ? 'Edit Transaksi' : 'Tambah Transaksi'}
               </h3>
-              <button onClick={() => setModalOpen(false)}>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                aria-label="Tutup modal"
+                title="Tutup"
+                className="rounded-lg p-1.5 hover:bg-slate-100"
+              >
                 <X className="h-5 w-5 text-slate-400" />
               </button>
             </div>
@@ -1524,11 +2226,48 @@ export default function App() {
 
               <button
                 type="submit"
-                className="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
+                className="w-full rounded-xl bg-blue-600 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
               >
                 Simpan Transaksi
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {deleteConfirm && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-confirm-title"
+        >
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
+            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-rose-50 text-rose-600">
+              <Trash2 className="h-5 w-5" />
+            </div>
+            <h3 id="delete-confirm-title" className="text-base font-semibold text-slate-900">
+              {deleteConfirm.title}
+            </h3>
+            <p className="mt-2 text-sm leading-5 text-slate-500">
+              {deleteConfirm.message}
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirm(null)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={confirmDelete}
+                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700"
+              >
+                Hapus
+              </button>
+            </div>
           </div>
         </div>
       )}
